@@ -9,13 +9,16 @@ dependencies = [
     "argon2-cffi>=25.1.0",
     "authlib>=1.6.4",
     "asyncmy>=0.2.10",
+    "aiosqlite>=0.21.0",
     "fastapi[standard]>=0.117.1",
     "pydantic-settings>=2.10.1",
     "pymysql>=1.1.2",
     "pytest>=8.4.2",
+    "pytest-asyncio>=1.2.0",
     "sqlalchemy>=2.0.43",
     "uuid6>=2025.0.1",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
