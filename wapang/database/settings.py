@@ -14,8 +14,21 @@ class DatabaseSettings(BaseSettings):
 
     @property
     def url(self) -> str:
+        """Synchronous database URL used by Alembic and operational scripts."""
         return URL.create(
             drivername=f"{self.dialect}+{self.driver}",
+            username=self.user,
+            password=self.password,
+            host=self.host,
+            port=self.port,
+            database=self.database,
+        ).render_as_string(hide_password=False)
+
+    @property
+    def async_url(self) -> str:
+        """Async database URL used by the application runtime."""
+        return URL.create(
+            drivername=f"{self.dialect}+asyncmy",
             username=self.user,
             password=self.password,
             host=self.host,

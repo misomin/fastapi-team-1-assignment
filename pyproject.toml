@@ -8,6 +8,7 @@ dependencies = [
     "alembic>=1.16.5",
     "argon2-cffi>=25.1.0",
     "authlib>=1.6.4",
+    "asyncmy>=0.2.10",
     "fastapi[standard]>=0.117.1",
     "pydantic-settings>=2.10.1",
     "pymysql>=1.1.2",
