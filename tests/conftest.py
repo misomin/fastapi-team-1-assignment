@@ -64,6 +64,7 @@ async def client(db_session: AsyncSession) -> AsyncIterator[httpx.AsyncClient]:
     async with httpx.AsyncClient(
         transport=transport,
         base_url="http://testserver",
+        follow_redirects=True,
     ) as test_client:
         try:
             yield test_client
