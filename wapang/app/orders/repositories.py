@@ -2,7 +2,8 @@ from typing import Annotated
 
 from fastapi import Depends
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from wapang.app.items.models import Item
 from wapang.app.orders.models import Order, OrderStore
@@ -13,11 +14,11 @@ from wapang.database.connection import get_db_session
 class OrderRepository:
     def __init__(
         self,
-        session: Annotated[Session, Depends(get_db_session)],
+        session: Annotated[AsyncSession, Depends(get_db_session)],
     ) -> None:
         self.session = session
 
-    def get_items_for_update(
+    async def get_items_for_update(
         self,
         item_ids: list[str],
     ) -> list[Item]:
@@ -33,9 +34,10 @@ class OrderRepository:
             .execution_options(populate_existing=True)
         )
 
-        return list(self.session.scalars(statement).all())
+        result = await self.session.scalars(statement)
+        return list(result.all())
 
-    def get_stores_by_ids(
+    async def get_stores_by_ids(
         self,
         store_ids: list[str],
     ) -> list[Store]:
@@ -43,15 +45,12 @@ class OrderRepository:
         if not store_ids:
             return []
 
-        statement = (
-            select(Store)
-            .where(Store.id.in_(store_ids))
-            .order_by(Store.id)
-        )
+        statement = select(Store).where(Store.id.in_(store_ids)).order_by(Store.id)
 
-        return list(self.session.scalars(statement).all())
+        result = await self.session.scalars(statement)
+        return list(result.all())
 
-    def get_order_by_id(
+    async def get_order_by_id(
         self,
         order_id: str,
     ) -> Order | None:
@@ -60,15 +59,13 @@ class OrderRepository:
             select(Order)
             .where(Order.id == order_id)
             .options(
-                selectinload(Order.order_stores).selectinload(
-                    OrderStore.order_items
-                )
+                selectinload(Order.order_stores).selectinload(OrderStore.order_items)
             )
         )
 
-        return self.session.scalar(statement)
+        return await self.session.scalar(statement)
 
-    def get_order_for_update(
+    async def get_order_for_update(
         self,
         order_id: str,
     ) -> Order | None:
@@ -80,7 +77,7 @@ class OrderRepository:
             .execution_options(populate_existing=True)
         )
 
-        return self.session.scalar(statement)
+        return await self.session.scalar(statement)
 
     def decrease_stock(
         self,
@@ -90,9 +87,9 @@ class OrderRepository:
         """서비스에서 재고 검사를 마친 상품의 수량을 차감한다."""
         item.stock -= quantity
 
-    def save_order(self, order: Order) -> Order:
+    async def save_order(self, order: Order) -> Order:
         """주문과 연결된 내역, 같은 세션의 재고 변경을 DB에 반영한다."""
         self.session.add(order)
-        self.session.flush()
+        await self.session.flush()
 
         return order
