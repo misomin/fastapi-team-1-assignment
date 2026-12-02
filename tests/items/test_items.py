@@ -1,14 +1,15 @@
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
+import pytest_asyncio
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from wapang.app.items.models import Item
 from wapang.app.stores.models import Store
 from wapang.app.users.models import User
 
 
-@pytest.fixture
-def store(db_session: Session, user: User) -> Store:
+@pytest_asyncio.fixture
+async def store(db_session: AsyncSession, user: User) -> Store:
     store = Store(
         user_id=user.id,
         name="Waffle Store",
@@ -18,23 +19,23 @@ def store(db_session: Session, user: User) -> Store:
         delivery_fee=3000,
     )
     db_session.add(store)
-    db_session.commit()
+    await db_session.commit()
     return store
 
-@pytest.fixture
-def item(db_session: Session, store: Store) -> Item:
+@pytest_asyncio.fixture
+async def item(db_session: AsyncSession, store: Store) -> Item:
     item = Item(store_id=store.id, name="Waffle", price=10000, stock=5)
     db_session.add(item)
-    db_session.commit()
+    await db_session.commit()
     return item
 
-def test_create_item(
-    client: TestClient,
-    db_session: Session,
+async def test_create_item(
+    client: AsyncClient,
+    db_session: AsyncSession,
     store: Store,
     access_token: str,
 ):
-    response = client.post(
+    response = await client.post(
         "/api/items",
         headers={"Authorization": f"Bearer {access_token}"},
         json={"item_name": "Syrup", "price": 3000, "stock": 8},
@@ -43,12 +44,12 @@ def test_create_item(
     assert response.status_code == 201
     assert response.json()["item_name"] == "Syrup"
 
-    saved_item = db_session.get(Item, response.json()["id"])
+    saved_item = await db_session.get(Item, response.json()["id"])
     assert saved_item is not None
     assert saved_item.store_id == store.id
 
-def test_list_items(client: TestClient, item: Item):
-    response = client.get("/api/items", params={"in_stock": "true"})
+async def test_list_items(client: AsyncClient, item: Item):
+    response = await client.get("/api/items", params={"in_stock": "true"})
 
     assert response.status_code == 200
     assert response.json() == [
@@ -62,10 +63,10 @@ def test_list_items(client: TestClient, item: Item):
         }
     ]
 
-def test_update_item(
-    client: TestClient, item: Item, access_token: str
+async def test_update_item(
+    client: AsyncClient, item: Item, access_token: str
 ):
-    response = client.patch(
+    response = await client.patch(
         f"/api/items/{item.id}",
         headers={"Authorization": f"Bearer {access_token}"},
         json={"price": 12000},
@@ -75,19 +76,19 @@ def test_update_item(
     assert response.json()["price"] == 12000
     assert response.json()["item_name"] == "Waffle"
 
-def test_delete_item(
-    client: TestClient,
-    db_session: Session,
+async def test_delete_item(
+    client: AsyncClient,
+    db_session: AsyncSession,
     item: Item,
     access_token: str,
 ):
-    response = client.delete(
+    response = await client.delete(
         f"/api/items/{item.id}",
         headers={"Authorization": f"Bearer {access_token}"},
     )
 
     assert response.status_code == 204
-    assert db_session.get(Item, item.id) is None
+    assert await db_session.get(Item, item.id) is None
 
 @pytest.mark.parametrize(
     ("body", "error_code"),
@@ -99,11 +100,11 @@ def test_delete_item(
         ({"item_name": "Valid", "price": "1000", "stock": 1}, "ERR_003"),
     ],
 )
-def test_create_item_invalid_body(
-    client: TestClient, store: Store, access_token: str,
+async def test_create_item_invalid_body(
+    client: AsyncClient, store: Store, access_token: str,
     body: dict, error_code: str
 ):
-    response = client.post(
+    response = await client.post(
         "/api/items",
         headers={"Authorization": f"Bearer {access_token}"},
         json=body,
@@ -111,10 +112,10 @@ def test_create_item_invalid_body(
     assert response.status_code == 400
     assert response.json()["error_code"] == error_code
 
-def test_create_item_without_store(
-    client: TestClient, access_token: str
+async def test_create_item_without_store(
+    client: AsyncClient, access_token: str
 ):
-    response = client.post(
+    response = await client.post(
         "/api/items",
         headers={"Authorization": f"Bearer {access_token}"},
         json={"item_name": "Waffle", "price": 10000, "stock": 5},
@@ -122,10 +123,10 @@ def test_create_item_without_store(
     assert response.status_code == 403
     assert response.json()["error_code"] == "ERR_011"
 
-def test_update_item_empty(
-    client: TestClient, item: Item, access_token: str
+async def test_update_item_empty(
+    client: AsyncClient, item: Item, access_token: str
 ):
-    response = client.patch(
+    response = await client.patch(
         f"/api/items/{item.id}",
         headers={"Authorization": f"Bearer {access_token}"},
         json={},
@@ -133,10 +134,10 @@ def test_update_item_empty(
     assert response.status_code == 400
     assert response.json()["error_code"] == "ERR_002"
 
-def test_update_item_not_found(
-    client: TestClient, store: Store, access_token: str
+async def test_update_item_not_found(
+    client: AsyncClient, store: Store, access_token: str
 ):
-    response = client.patch(
+    response = await client.patch(
         "/api/items/missing-item",
         headers={"Authorization": f"Bearer {access_token}"},
         json={"price": 12000},
@@ -144,24 +145,24 @@ def test_update_item_not_found(
     assert response.status_code == 404
     assert response.json()["error_code"] == "ERR_013"
 
-def test_delete_item_not_found(client: TestClient, access_token: str):
-    response = client.delete(
+async def test_delete_item_not_found(client: AsyncClient, access_token: str):
+    response = await client.delete(
         "/api/items/missing-item",
         headers={"Authorization": f"Bearer {access_token}"},
     )
     assert response.status_code == 404
     assert response.json()["error_code"] == "ERR_013"
 
-def test_list_items_filters(
-    client: TestClient, db_session: Session, item: Item
+async def test_list_items_filters(
+    client: AsyncClient, db_session: AsyncSession, item: Item
 ):
     db_session.add_all([
         Item(store_id=item.store_id, name="Cheap", price=2000, stock=0),
         Item(store_id=item.store_id, name="Expensive", price=20000, stock=3),
     ])
-    db_session.commit()
+    await db_session.commit()
 
-    response = client.get(
+    response = await client.get(
         "/api/items",
         params={
             "store_id": item.store_id,
@@ -174,21 +175,21 @@ def test_list_items_filters(
     assert response.status_code == 200
     assert [entry["id"] for entry in response.json()] == [item.id]
 
-def test_list_items_unknown_store(client: TestClient):
-    response = client.get(
+async def test_list_items_unknown_store(client: AsyncClient):
+    response = await client.get(
         "/api/items", params={"store_id": "missing-store"}
     )
     assert response.status_code == 404
     assert response.json()["error_code"] == "ERR_010"
 
-@pytest.fixture
-def other_item(db_session: Session) -> Item:
+@pytest_asyncio.fixture
+async def other_item(db_session: AsyncSession) -> Item:
     other_user = User(
         email="other@example.com",
         hashed_password="unused-for-this-test",
     )
     db_session.add(other_user)
-    db_session.flush()
+    await db_session.flush()
 
     other_store = Store(
         user_id=other_user.id,
@@ -199,7 +200,7 @@ def other_item(db_session: Session) -> Item:
         delivery_fee=2000,
     )
     db_session.add(other_store)
-    db_session.flush()
+    await db_session.flush()
 
     product = Item(
         store_id=other_store.id,
@@ -208,13 +209,13 @@ def other_item(db_session: Session) -> Item:
         stock=4,
     )
     db_session.add(product)
-    db_session.commit()
+    await db_session.commit()
     return product
 
-def test_update_other_stores_item(
-    client: TestClient, store: Store, other_item: Item, access_token: str
+async def test_update_other_stores_item(
+    client: AsyncClient, store: Store, other_item: Item, access_token: str
 ):
-    response = client.patch(
+    response = await client.patch(
         f"/api/items/{other_item.id}",
         headers={"Authorization": f"Bearer {access_token}"},
         json={"price": 6000},
@@ -222,20 +223,20 @@ def test_update_other_stores_item(
     assert response.status_code == 403
     assert response.json()["error_code"] == "ERR_014"
 
-def test_delete_other_stores_item(
-    client: TestClient, store: Store, other_item: Item, access_token: str
+async def test_delete_other_stores_item(
+    client: AsyncClient, store: Store, other_item: Item, access_token: str
 ):
-    response = client.delete(
+    response = await client.delete(
         f"/api/items/{other_item.id}",
         headers={"Authorization": f"Bearer {access_token}"},
     )
     assert response.status_code == 403
     assert response.json()["error_code"] == "ERR_014"
 
-def test_update_item_without_store(
-    client: TestClient, access_token: str
+async def test_update_item_without_store(
+    client: AsyncClient, access_token: str
 ):
-    response = client.patch(
+    response = await client.patch(
         "/api/items/any-item",
         headers={"Authorization": f"Bearer {access_token}"},
         json={"price": 6000},
@@ -265,8 +266,8 @@ def test_update_item_without_store(
     ],
 )
 
-def test_item_write_requires_valid_token(
-    client: TestClient,
+async def test_item_write_requires_valid_token(
+    client: AsyncClient,
     method: str,
     path: str,
     body: dict | None,
@@ -279,7 +280,7 @@ def test_item_write_requires_valid_token(
         if authorization is not None
         else {}
     )
-    response = client.request(
+    response = await client.request(
         method, path, headers=headers, json=body
     )
 
@@ -296,10 +297,10 @@ def test_item_write_requires_valid_token(
         {"stock": None},
     ],
 )
-def test_update_item_invalid_fields(
-    client: TestClient, item: Item, access_token: str, body: dict
+async def test_update_item_invalid_fields(
+    client: AsyncClient, item: Item, access_token: str, body: dict
 ):
-    response = client.patch(
+    response = await client.patch(
         f"/api/items/{item.id}",
         headers={"Authorization": f"Bearer {access_token}"},
         json=body,
@@ -308,10 +309,10 @@ def test_update_item_invalid_fields(
     assert response.json()["error_code"] == "ERR_003"
 
 
-def test_update_item_name(
-    client: TestClient, db_session: Session, item: Item, access_token: str
+async def test_update_item_name(
+    client: AsyncClient, db_session: AsyncSession, item: Item, access_token: str
 ):
-    response = client.patch(
+    response = await client.patch(
         f"/api/items/{item.id}",
         headers={"Authorization": f"Bearer {access_token}"},
         json={"item_name": "New Waffle"},
@@ -319,4 +320,5 @@ def test_update_item_name(
 
     assert response.status_code == 200
     assert response.json()["item_name"] == "New Waffle"
-    assert db_session.get(Item, item.id).name == "New Waffle"
+    saved_item = await db_session.get(Item, item.id)
+    assert saved_item.name == "New Waffle"
