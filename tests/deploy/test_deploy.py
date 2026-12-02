@@ -57,7 +57,7 @@ if [[ "$*" == *'docker ps '* ]]; then echo fastapi-assignment-3; fi
                "TEST_LOG": str(log), "FAIL_STAGE": fail}
         result = subprocess.run(
             ["bash", str(REPO / "deploy/deploy.sh"), str(archive), sha,
-             SOURCE_HASH, str(number)], env=env, capture_output=True, text=True,
+             SOURCE_HASH, str(number), "15.164.230.226"], env=env, capture_output=True, text=True,
             timeout=10,
         )
         return result, log.read_text() if log.exists() else ""
@@ -97,7 +97,7 @@ def test_success_stops_old_services_before_migration_and_restart(deployment):
              "docker update --restart=no fastapi-assignment-3",
              "docker stop fastapi-assignment-3", "alembic upgrade head",
              "systemctl restart wapang.service",
-             "deploy.verify_health"]
+             "deploy.verify_health", "nginx -t", "systemctl reload nginx.service"]
     positions = [commands.index(step) for step in steps]
     assert positions == sorted(positions)
     assert commands.count("deploy.check_database") == 2
