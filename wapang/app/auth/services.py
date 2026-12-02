@@ -42,10 +42,10 @@ class AuthService:
 
         return access_token, refresh_token
     
-    def block_refresh_token(self, token: str, exp: datetime) -> None:
-        self.auth_repository.block_refresh_token(token, exp)
+    async def block_refresh_token(self, token: str, exp: datetime) -> None:
+        await self.auth_repository.block_refresh_token(token, exp)
     
-    def refresh_tokens(self, authorization: str | None) -> tuple[str, str]:
+    async def refresh_tokens(self, authorization: str | None) -> tuple[str, str]:
         if authorization is None:
             raise UnauthenticatedException()
         token = get_token_from_authorization_header(authorization)
@@ -60,12 +60,12 @@ class AuthService:
         if user_id is None:
             raise InvalidTokenException()
 
-        self.block_refresh_token(token, exp_datetime)
+        await self.block_refresh_token(token, exp_datetime)
         access_token = issue_token(user_id, SHORT_SESSION_LIFESPAN, ACCESS_TOKEN_SECRET)
         refresh_token = issue_token(user_id, LONG_SESSION_LIFESPAN, REFRESH_TOKEN_SECRET)
         return access_token, refresh_token
     
-    def delete_token(self, authorization: str | None) -> None:
+    async def delete_token(self, authorization: str | None) -> None:
         if authorization is None:
             raise UnauthenticatedException()
         token = get_token_from_authorization_header(authorization)
@@ -75,4 +75,4 @@ class AuthService:
         if exp is None:
             raise InvalidTokenException()
         exp_datetime = datetime.fromtimestamp(exp)
-        self.block_refresh_token(token, exp_datetime)
+        await self.block_refresh_token(token, exp_datetime)

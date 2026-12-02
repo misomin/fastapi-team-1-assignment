@@ -28,20 +28,20 @@ async def signin(
     )
 
 @auth_router.get("/tokens/refresh", response_model=TokenResponse)
-def refresh_token(
+async def refresh_token(
     auth_service: Annotated[AuthService, Depends()],
     authorization: Annotated[str | None, Header()] = None,
 ) -> TokenResponse:
-    access_token, refresh_token = auth_service.refresh_tokens(authorization)
+    access_token, refresh_token = await auth_service.refresh_tokens(authorization)
     return TokenResponse(
         access_token=access_token,
         refresh_token=refresh_token
     )
 
 @auth_router.delete("/tokens", status_code=status.HTTP_204_NO_CONTENT)
-def delete_token(
+async def delete_token(
     auth_service: Annotated[AuthService, Depends()],
     authorization: Annotated[str | None, Header()] = None,
 ) -> None:
-    auth_service.delete_token(authorization)
+    await auth_service.delete_token(authorization)
     return
