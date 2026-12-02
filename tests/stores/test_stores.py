@@ -1,6 +1,6 @@
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
+import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from wapang.app.items.models import Item
 
@@ -18,21 +18,21 @@ def auth(access_token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {access_token}"}
 
 
-def create_store(client: TestClient, access_token: str, **changes):
-    return client.post(
+async def create_store(client: httpx.AsyncClient, access_token: str, **changes):
+    return await client.post(
         "/api/stores",
         headers=auth(access_token),
         json={**STORE_BODY, **changes},
     )
 
 
-def another_user_token(client: TestClient) -> str:
+async def another_user_token(client: httpx.AsyncClient) -> str:
     credentials = {
         "email": "other@example.com",
         "password": "password123",
     }
-    assert client.post("/api/users", json=credentials).status_code == 201
-    response = client.post("/api/auth/tokens", json=credentials)
+    assert (await client.post("/api/users", json=credentials)).status_code == 201
+    response = await client.post("/api/auth/tokens", json=credentials)
     assert response.status_code == 200
     return response.json()["access_token"]
 
@@ -45,25 +45,25 @@ def assert_error(response, status_code: int, code: str, message: str):
     }
 
 
-def test_create_and_get_store(client: TestClient, access_token: str):
-    created = create_store(client, access_token)
+async def test_create_and_get_store(client: httpx.AsyncClient, access_token: str):
+    created = await create_store(client, access_token)
 
     assert created.status_code == 201
     store_id = created.json()["id"]
     assert created.json() == {"id": store_id, **STORE_BODY}
 
-    fetched = client.get(f"/api/stores/{store_id}")
+    fetched = await client.get(f"/api/stores/{store_id}")
     assert fetched.status_code == 200
     assert fetched.json() == created.json()
 
 
-def test_create_store_requires_authentication(client: TestClient):
+async def test_create_store_requires_authentication(client: httpx.AsyncClient):
     assert_error(
-        client.post("/api/stores", json=STORE_BODY),
+        await client.post("/api/stores", json=STORE_BODY),
         401, "ERR_005", "UNAUTHENTICATED",
     )
     assert_error(
-        client.post(
+        await client.post(
             "/api/stores",
             headers={"Authorization": "invalid"},
             json=STORE_BODY,
@@ -71,7 +71,7 @@ def test_create_store_requires_authentication(client: TestClient):
         400, "ERR_006", "BAD AUTHORIZATION HEADER",
     )
     assert_error(
-        client.post(
+        await client.post(
             "/api/stores",
             headers=auth("invalid"),
             json=STORE_BODY,
@@ -80,12 +80,12 @@ def test_create_store_requires_authentication(client: TestClient):
     )
 
 
-def test_create_store_rejects_missing_field(
-    client: TestClient, access_token: str
+async def test_create_store_rejects_missing_field(
+    client: httpx.AsyncClient, access_token: str
 ):
     body = {key: value for key, value in STORE_BODY.items() if key != "store_name"}
     assert_error(
-        client.post("/api/stores", headers=auth(access_token), json=body),
+        await client.post("/api/stores", headers=auth(access_token), json=body),
         400, "ERR_002", "MISSING REQUIRED FIELDS",
     )
 
@@ -102,22 +102,22 @@ def test_create_store_rejects_missing_field(
         {"delivery_fee": True},
     ],
 )
-def test_create_store_rejects_invalid_fields(
-    client: TestClient, access_token: str, changes: dict
+async def test_create_store_rejects_invalid_fields(
+    client: httpx.AsyncClient, access_token: str, changes: dict
 ):
     assert_error(
-        create_store(client, access_token, **changes),
+        await create_store(client, access_token, **changes),
         400, "ERR_003", "INVALID FIELD FORMAT",
     )
 
 
-def test_create_store_rejects_second_store(
-    client: TestClient, access_token: str
+async def test_create_store_rejects_second_store(
+    client: httpx.AsyncClient, access_token: str
 ):
-    assert create_store(client, access_token).status_code == 201
+    assert (await create_store(client, access_token)).status_code == 201
 
     assert_error(
-        create_store(
+        await create_store(
             client,
             access_token,
             store_name="다른상점",
@@ -129,11 +129,11 @@ def test_create_store_rejects_second_store(
 
 
 @pytest.mark.parametrize("field", ["store_name", "email", "phone_number"])
-def test_create_store_rejects_duplicate_info(
-    client: TestClient, access_token: str, field: str
+async def test_create_store_rejects_duplicate_info(
+    client: httpx.AsyncClient, access_token: str, field: str
 ):
-    assert create_store(client, access_token).status_code == 201
-    other_token = another_user_token(client)
+    assert (await create_store(client, access_token)).status_code == 201
+    other_token = await another_user_token(client)
 
     other_values = {
         "store_name": "다른상점",
@@ -142,15 +142,15 @@ def test_create_store_rejects_duplicate_info(
         field: STORE_BODY[field],
     }
     assert_error(
-        create_store(client, other_token, **other_values),
+        await create_store(client, other_token, **other_values),
         409, "ERR_009", "STORE INFO CONFLICT",
     )
 
 
-def test_update_store(client: TestClient, access_token: str):
-    store_id = create_store(client, access_token).json()["id"]
+async def test_update_store(client: httpx.AsyncClient, access_token: str):
+    store_id = (await create_store(client, access_token)).json()["id"]
 
-    response = client.patch(
+    response = await client.patch(
         f"/api/stores/{store_id}",
         headers=auth(access_token),
         json={"store_name": "새와플상점", "delivery_fee": 5000},
@@ -163,16 +163,16 @@ def test_update_store(client: TestClient, access_token: str):
         "store_name": "새와플상점",
         "delivery_fee": 5000,
     }
-    assert client.get(f"/api/stores/{store_id}").json() == response.json()
+    assert (await client.get(f"/api/stores/{store_id}")).json() == response.json()
 
 
-def test_update_store_requires_a_field(
-    client: TestClient, access_token: str
+async def test_update_store_requires_a_field(
+    client: httpx.AsyncClient, access_token: str
 ):
-    store_id = create_store(client, access_token).json()["id"]
+    store_id = (await create_store(client, access_token)).json()["id"]
 
     assert_error(
-        client.patch(
+        await client.patch(
             f"/api/stores/{store_id}",
             headers=auth(access_token),
             json={},
@@ -197,13 +197,13 @@ def test_update_store_requires_a_field(
         {"delivery_fee": True},
     ],
 )
-def test_update_store_rejects_invalid_fields(
-    client: TestClient, access_token: str, changes: dict
+async def test_update_store_rejects_invalid_fields(
+    client: httpx.AsyncClient, access_token: str, changes: dict
 ):
-    store_id = create_store(client, access_token).json()["id"]
+    store_id = (await create_store(client, access_token)).json()["id"]
 
     assert_error(
-        client.patch(
+        await client.patch(
             f"/api/stores/{store_id}",
             headers=auth(access_token),
             json=changes,
@@ -213,13 +213,13 @@ def test_update_store_rejects_invalid_fields(
 
 
 @pytest.mark.parametrize("field", ["store_name", "email", "phone_number"])
-def test_update_store_rejects_duplicate_info(
-    client: TestClient, access_token: str, field: str
+async def test_update_store_rejects_duplicate_info(
+    client: httpx.AsyncClient, access_token: str, field: str
 ):
-    assert create_store(client, access_token).status_code == 201
-    other_token = another_user_token(client)
+    assert (await create_store(client, access_token)).status_code == 201
+    other_token = await another_user_token(client)
 
-    other_store = create_store(
+    other_store = await create_store(
         client,
         other_token,
         store_name="다른상점",
@@ -229,7 +229,7 @@ def test_update_store_rejects_duplicate_info(
     other_id = other_store.json()["id"]
 
     assert_error(
-        client.patch(
+        await client.patch(
             f"/api/stores/{other_id}",
             headers=auth(other_token),
             json={field: STORE_BODY[field]},
@@ -238,14 +238,14 @@ def test_update_store_rejects_duplicate_info(
     )
 
 
-def test_update_store_checks_ownership(
-    client: TestClient, access_token: str
+async def test_update_store_checks_ownership(
+    client: httpx.AsyncClient, access_token: str
 ):
-    store_id = create_store(client, access_token).json()["id"]
-    other_token = another_user_token(client)
+    store_id = (await create_store(client, access_token)).json()["id"]
+    other_token = await another_user_token(client)
 
     assert_error(
-        client.patch(
+        await client.patch(
             f"/api/stores/{store_id}",
             headers=auth(other_token),
             json={"delivery_fee": 1},
@@ -253,7 +253,7 @@ def test_update_store_checks_ownership(
         403, "ERR_011", "NO STORE OWNED",
     )
 
-    other_store = create_store(
+    other_store = await create_store(
         client,
         other_token,
         store_name="다른상점",
@@ -263,7 +263,7 @@ def test_update_store_checks_ownership(
     other_id = other_store.json()["id"]
 
     assert_error(
-        client.patch(
+        await client.patch(
             f"/api/stores/{other_id}",
             headers=auth(access_token),
             json={"delivery_fee": 1},
@@ -272,7 +272,7 @@ def test_update_store_checks_ownership(
     )
 
     assert_error(
-        client.patch(
+        await client.patch(
             "/api/stores/missing",
             headers=auth(access_token),
             json={"delivery_fee": 1},
@@ -281,29 +281,29 @@ def test_update_store_checks_ownership(
     )
 
 
-def test_get_store_and_items_not_found(client: TestClient):
+async def test_get_store_and_items_not_found(client: httpx.AsyncClient):
     assert_error(
-        client.get("/api/stores/missing"),
+        await client.get("/api/stores/missing"),
         404, "ERR_010", "STORE NOT FOUND",
     )
     assert_error(
-        client.get("/api/stores/missing/items"),
+        await client.get("/api/stores/missing/items"),
         404, "ERR_010", "STORE NOT FOUND",
     )
 
 
-def test_list_store_items(
-    client: TestClient, db_session: Session, access_token: str
+async def test_list_store_items(
+    client: httpx.AsyncClient, db_session: AsyncSession, access_token: str
 ):
-    store_id = create_store(client, access_token).json()["id"]
-    assert client.get(f"/api/stores/{store_id}/items").json() == []
+    store_id = (await create_store(client, access_token)).json()["id"]
+    assert (await client.get(f"/api/stores/{store_id}/items")).json() == []
 
     first = Item(store_id=store_id, name="와플", price=10000, stock=15)
     second = Item(store_id=store_id, name="시럽", price=3000, stock=8)
     db_session.add_all([first, second])
-    db_session.commit()
+    await db_session.commit()
 
-    response = client.get(f"/api/stores/{store_id}/items")
+    response = await client.get(f"/api/stores/{store_id}/items")
     assert response.status_code == 200
     assert response.json() == [
         {"id": first.id, "item_name": "와플", "price": 10000, "stock": 15},

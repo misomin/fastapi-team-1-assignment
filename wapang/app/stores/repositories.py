@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import Depends
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from wapang.app.items.models import Item
 from wapang.app.stores.models import Store
@@ -10,18 +10,18 @@ from wapang.database.connection import get_db_session
 
 
 class StoreRepository:
-    def __init__(self, session: Annotated[Session, Depends(get_db_session)]) -> None:
+    def __init__(self, session: Annotated[AsyncSession, Depends(get_db_session)]) -> None:
         self.session = session
 
-    def get_by_id(self, store_id: str) -> Store | None:
-        return self.session.get(Store, store_id)
+    async def get_by_id(self, store_id: str) -> Store | None:
+        return await self.session.get(Store, store_id)
 
-    def get_by_user_id(self, user_id: str) -> Store | None:
-        return self.session.scalar(
+    async def get_by_user_id(self, user_id: str) -> Store | None:
+        return await self.session.scalar(
             select(Store).where(Store.user_id == user_id)
         )
 
-    def get_conflicting_store(
+    async def get_conflicting_store(
         self, values: dict[str, object], exclude_id: str | None = None
     ) -> Store | None:
         conditions = [
@@ -37,21 +37,22 @@ class StoreRepository:
         if exclude_id is not None:
             statement = statement.where(Store.id != exclude_id)
 
-        return self.session.scalar(statement)
+        return await self.session.scalar(statement)
 
-    def create(self, user_id: str, values: dict[str, object]) -> Store:
+    async def create(self, user_id: str, values: dict[str, object]) -> Store:
         store = Store(user_id=user_id, **values)
         self.session.add(store)
-        self.session.flush()
+        await self.session.flush()
         return store
 
-    def update(self, store: Store, values: dict[str, object]) -> Store:
+    async def update(self, store: Store, values: dict[str, object]) -> Store:
         for field, value in values.items():
             setattr(store, field, value)
 
-        self.session.flush()
+        await self.session.flush()
         return store
 
-    def list_items(self, store_id: str) -> list[Item]:
+    async def list_items(self, store_id: str) -> list[Item]:
         statement = select(Item).where(Item.store_id == store_id)
-        return list(self.session.scalars(statement).all())
+        result = await self.session.scalars(statement)
+        return list(result.all())

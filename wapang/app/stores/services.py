@@ -20,30 +20,30 @@ class StoreService:
     def __init__(self, repository: Annotated[StoreRepository, Depends()]) -> None:
         self.repository = repository
 
-    def create(self, user_id: str, values: dict[str, object]) -> Store:
-        if self.repository.get_by_user_id(user_id) is not None:
+    async def create(self, user_id: str, values: dict[str, object]) -> Store:
+        if await self.repository.get_by_user_id(user_id) is not None:
             raise StoreAlreadyExistsException()
 
-        if self.repository.get_conflicting_store(values) is not None:
+        if await self.repository.get_conflicting_store(values) is not None:
             raise StoreInfoConflictException()
 
         try:
-            return self.repository.create(user_id, values)
+            return await self.repository.create(user_id, values)
         except IntegrityError as error:
-            self.repository.session.rollback()
+            await self.repository.session.rollback()
 
-            if self.repository.get_by_user_id(user_id) is not None:
+            if await self.repository.get_by_user_id(user_id) is not None:
                 raise StoreAlreadyExistsException() from error
 
             raise StoreInfoConflictException() from error
 
-    def update(
+    async def update(
         self, user_id: str, store_id: str, values: dict[str, object]
     ) -> Store:
-        if self.repository.get_by_user_id(user_id) is None:
+        if await self.repository.get_by_user_id(user_id) is None:
             raise NoStoreOwnedException()
 
-        store = self.repository.get_by_id(store_id)
+        store = await self.repository.get_by_id(store_id)
         if store is None:
             raise StoreNotFoundException()
 
@@ -53,21 +53,21 @@ class StoreService:
         if not values:
             raise MissingRequiredFieldException()
 
-        if self.repository.get_conflicting_store(values, exclude_id=store_id) is not None:
+        if await self.repository.get_conflicting_store(values, exclude_id=store_id) is not None:
             raise StoreInfoConflictException()
 
         try:
-            return self.repository.update(store, values)
+            return await self.repository.update(store, values)
         except IntegrityError as error:
-            self.repository.session.rollback()
+            await self.repository.session.rollback()
             raise StoreInfoConflictException() from error
 
-    def get(self, store_id: str) -> Store:
-        store = self.repository.get_by_id(store_id)
+    async def get(self, store_id: str) -> Store:
+        store = await self.repository.get_by_id(store_id)
         if store is None:
             raise StoreNotFoundException()
         return store
 
-    def list_items(self, store_id: str) -> list[Item]:
-        self.get(store_id)
-        return self.repository.list_items(store_id)
+    async def list_items(self, store_id: str) -> list[Item]:
+        await self.get(store_id)
+        return await self.repository.list_items(store_id)
