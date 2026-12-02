@@ -102,7 +102,7 @@ jobs:
             "$EC2_USER@$EC2_HOST:$remote_dir/"
           result=0
           ssh "${options[@]}" "$EC2_USER@$EC2_HOST" \
-            "bash '$remote_dir/deploy.sh' '$remote_dir/release.tar.gz' '$DEPLOY_SHA' '$SOURCE_HASH' '$CI_RUN_NUMBER'" || result=$?
+            "bash '$remote_dir/deploy.sh' '$remote_dir/release.tar.gz' '$DEPLOY_SHA' '$SOURCE_HASH' '$CI_RUN_NUMBER' '$EC2_HOST'" || result=$?
           if (( result == 3 )); then
             echo '::notice::EC2 skipped an older CI run.'
             exit 0

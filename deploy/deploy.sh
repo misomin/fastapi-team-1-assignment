@@ -2,16 +2,18 @@
 # Called over SSH by CD. Does not fetch a moving branch or create/drop a DB.
 set -euo pipefail
 
-if [[ $# != 4 ]]; then
-  echo 'Usage: deploy.sh ARCHIVE COMMIT_SHA SOURCE_HASH CI_RUN_NUMBER' >&2
+if [[ $# != 5 ]]; then
+  echo 'Usage: deploy.sh ARCHIVE COMMIT_SHA SOURCE_HASH CI_RUN_NUMBER PUBLIC_HOST' >&2
   exit 2
 fi
 archive=$(realpath -e "$1")
 sha=$2
 source_hash=$3
 run_number=$4
+public_host=$5
 [[ "$sha" =~ ^[0-9a-f]{40}$ && "$source_hash" =~ ^[0-9a-f]{64}$ ]]
 [[ "$run_number" =~ ^[1-9][0-9]*$ && ${#run_number} -le 15 ]]
+[[ "$public_host" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
 
 root=${WAPANG_ROOT:-/home/ubuntu/wapang}
 uv=${UV_BIN:-/home/ubuntu/.local/bin/uv}
@@ -72,7 +74,28 @@ sudo -n systemctl enable wapang.service
 ln -s "$release" "$release.link"
 mv -Tf "$release.link" "$root/current"
 sudo -n systemctl restart wapang.service
-"${run[@]}" python -m deploy.verify_health http://127.0.0.1/health "$source_hash"
+"${run[@]}" python -m deploy.verify_health http://127.0.0.1:8000/health "$source_hash"
+
+# Nginx already owns public port 80 on this EC2 host. Route only the
+# assignment's public hostname to the app without replacing other sites.
+nginx_config="$release/wapang.nginx.conf"
+cat > "$nginx_config" <<EOF
+server {
+    listen 80;
+    server_name $public_host;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+}
+EOF
+sudo -n install -m 644 "$nginx_config" /etc/nginx/conf.d/wapang.conf
+sudo -n nginx -t
+sudo -n systemctl reload nginx.service
 "${run[@]}" python -m deploy.check_database
 sudo -n systemctl is-active --quiet wapang.service
 printf '%s %s %s\n' "$run_number" "$sha" "$source_hash" > "$root/last-deployed.next"
