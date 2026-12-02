@@ -30,8 +30,8 @@ class AuthService:
         self.auth_repository = auth_repository
         self.user_repository = user_repository
 
-    def signin(self, email: str, password: str) -> tuple[str, str]:
-        user = self.user_repository.get_user_by_email(email)
+    async def signin(self, email: str, password: str) -> tuple[str, str]:
+        user = await self.user_repository.get_user_by_email(email)
         if user is None:
             raise InvalidAccountException()
 

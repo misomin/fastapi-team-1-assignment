@@ -1,21 +1,21 @@
-from fastapi.testclient import TestClient
+from httpx import AsyncClient
 from types import SimpleNamespace
 from wapang.app.users.models import User
 from wapang.app.users.repositories import UserRepository
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 from wapang.app.orders.models import Order, OrderStatus
 import pytest
 
 # TEST POST /api/users
-def test_signup(
-    client: TestClient
+async def test_signup(
+    client: AsyncClient
 ):
     req = {
         "email": "test1234@snu.ac.kr",
         "password": "password123"
     }
 
-    res = client.post("/api/users", json=req)
+    res = await client.post("/api/users", json=req)
     res_json = res.json()
     
     assert res.status_code == 201
@@ -23,78 +23,78 @@ def test_signup(
     assert res_json["email"] == "test1234@snu.ac.kr"
     
     # 로그인 테스트
-    res = client.post("/api/auth/tokens", json=req)
+    res = await client.post("/api/auth/tokens", json=req)
     res_json = res.json()
     
     assert res.status_code == 200
 
-def test_signup_missing_email(
-    client: TestClient
+async def test_signup_missing_email(
+    client: AsyncClient
 ):
     req = {
         "password": "password123"
     }
 
-    res = client.post("/api/users", json=req)
+    res = await client.post("/api/users", json=req)
     res_json = res.json()
     
     assert res.status_code == 400
     assert res_json["error_code"] == "ERR_002"
     assert res_json["error_msg"] == "MISSING REQUIRED FIELDS"
 
-def test_signup_missing_password(
-    client: TestClient
+async def test_signup_missing_password(
+    client: AsyncClient
 ):
     req = {
         "email": "test1234@snu.ac.kr"
     }
 
-    res = client.post("/api/users", json=req)
+    res = await client.post("/api/users", json=req)
     res_json = res.json()
     
     assert res.status_code == 400
     assert res_json["error_code"] == "ERR_002"
     assert res_json["error_msg"] == "MISSING REQUIRED FIELDS"
 
-def test_signup_invalid_email(
-    client: TestClient
+async def test_signup_invalid_email(
+    client: AsyncClient
 ):
     req = {
         "email": "test.snu.ac.kr",
         "password": "password123"
     }
 
-    res = client.post("/api/users", json=req)
+    res = await client.post("/api/users", json=req)
     res_json = res.json()
     
     assert res.status_code == 400
     assert res_json["error_code"] == "ERR_003"
     assert res_json["error_msg"] == "INVALID FIELD FORMAT"
 
-def test_signup_short_password(
-    client: TestClient
+async def test_signup_short_password(
+    client: AsyncClient
 ):
     req = {
         "email": "test1234@snu.ac.kr",
         "password": "short"
     }
 
-    res = client.post("/api/users", json=req)
+    res = await client.post("/api/users", json=req)
     res_json = res.json()
     
     assert res.status_code == 400
     assert res_json["error_code"] == "ERR_003"
     assert res_json["error_msg"] == "INVALID FIELD FORMAT"
 
-def test_signup_long_password(
-    client: TestClient
+async def test_signup_long_password(
+    client: AsyncClient
 ):
     req = {
         "email": "test1234@snu.ac.kr",
         "password": "longpasswordlongpassword"
     }
 
-    res = client.post("/api/users", json=req)
+    res = await client.post("/api/users", json=req)
     res_json = res.json()
     
     assert res.status_code == 400
@@ -102,8 +102,8 @@ def test_signup_long_password(
     assert res_json["error_msg"] == "INVALID FIELD FORMAT"
 
 
-def test_signup_email_conflict(
-    client: TestClient,
+async def test_signup_email_conflict(
+    client: AsyncClient,
     user: User
 ):
     req = {
@@ -111,7 +111,7 @@ def test_signup_email_conflict(
         "password": "password321"
     }
 
-    res = client.post("/api/users", json=req)
+    res = await client.post("/api/users", json=req)
     res_json = res.json()
 
     assert res.status_code == 409
@@ -119,55 +119,55 @@ def test_signup_email_conflict(
     assert res_json["error_msg"] == "EMAIL ALREADY EXISTS"
     
 # TEST GET /api/users/me
-def test_get_me(
-    client: TestClient,
+async def test_get_me(
+    client: AsyncClient,
     access_token: str
 ):
     auth_header = {"Authorization": f"Bearer {access_token}"}
     
-    res = client.get("/api/users/me", headers=auth_header)
+    res = await client.get("/api/users/me", headers=auth_header)
     
     assert res.status_code == 200
     
-def test_get_me_without_header(
-    client: TestClient
+async def test_get_me_without_header(
+    client: AsyncClient
 ):
-    res = client.get("/api/users/me")
+    res = await client.get("/api/users/me")
     res_json = res.json()
     
     assert res.status_code == 401
     assert res_json["error_code"] == "ERR_005"
     assert res_json["error_msg"] == "UNAUTHENTICATED"
     
-def test_get_me_invalid_header(
-    client: TestClient,
+async def test_get_me_invalid_header(
+    client: AsyncClient,
     access_token: str
 ):
     invalid_header = {"Authorization": f"{access_token}"}
     
-    res = client.get("/api/users/me", headers=invalid_header)
+    res = await client.get("/api/users/me", headers=invalid_header)
     res_json = res.json()
     
     assert res.status_code == 400
     assert res_json["error_code"] == "ERR_006"
     assert res_json["error_msg"] == "BAD AUTHORIZATION HEADER"
     
-def test_get_me_invalid_token(
-    client: TestClient,
+async def test_get_me_invalid_token(
+    client: AsyncClient,
 ):
     auth_header = {"Authorization": f"Bearer invalidtoken"}
     
-    res = client.get("/api/users/me", headers=auth_header)
+    res = await client.get("/api/users/me", headers=auth_header)
     res_json = res.json()
     
     assert res.status_code == 401
     assert res_json["error_code"] == "ERR_007"
     assert res_json["error_msg"] == "INVALID TOKEN"
 
-def test_update_me(client: TestClient, access_token: str):
+async def test_update_me(client: AsyncClient, access_token: str):
     headers = {"Authorization": f"Bearer {access_token}"}
 
-    response = client.patch(
+    response = await client.patch(
         "/api/users/me",
         headers=headers,
         json={"nickname": "waffle"},
@@ -176,13 +176,13 @@ def test_update_me(client: TestClient, access_token: str):
     assert response.status_code == 200
     assert response.json()["nickname"] == "waffle"
 
-    profile = client.get("/api/users/me", headers=headers)
+    profile = await client.get("/api/users/me", headers=headers)
     assert profile.json()["nickname"] == "waffle"
 
-def test_update_me_empty_request(client: TestClient, access_token: str):
+async def test_update_me_empty_request(client: AsyncClient, access_token: str):
     headers = {"Authorization": f"Bearer {access_token}"}
 
-    response = client.patch("/api/users/me", headers=headers, json={})
+    response = await client.patch("/api/users/me", headers=headers, json={})
 
     assert response.status_code == 400
     assert response.json() == {
@@ -199,33 +199,33 @@ def test_update_me_empty_request(client: TestClient, access_token: str):
         {"phone_number": None},
     ],
 )
-def test_update_me_invalid_fields(
-    client: TestClient, access_token: str, body: dict
+async def test_update_me_invalid_fields(
+    client: AsyncClient, access_token: str, body: dict
 ):
     headers = {"Authorization": f"Bearer {access_token}"}
 
-    response = client.patch("/api/users/me", headers=headers, json=body)
+    response = await client.patch("/api/users/me", headers=headers, json=body)
 
     assert response.status_code == 400
     assert response.json()["error_code"] == "ERR_003"
 
-def test_update_me_without_token(client: TestClient):
-    response = client.patch("/api/users/me", json={"nickname": "waffle"})
+async def test_update_me_without_token(client: AsyncClient):
+    response = await client.patch("/api/users/me", json={"nickname": "waffle"})
 
     assert response.status_code == 401
     assert response.json()["error_code"] == "ERR_005"
 
-def test_update_me_preserves_other_fields(
-    client: TestClient, access_token: str
+async def test_update_me_preserves_other_fields(
+    client: AsyncClient, access_token: str
 ):
     headers = {"Authorization": f"Bearer {access_token}"}
 
-    first = client.patch(
+    first = await client.patch(
         "/api/users/me",
         headers=headers,
         json={"nickname": "waffle"},
     )
-    second = client.patch(
+    second = await client.patch(
         "/api/users/me",
         headers=headers,
         json={"address": "Seoul National University"},
@@ -236,10 +236,10 @@ def test_update_me_preserves_other_fields(
     assert second.json()["nickname"] == "waffle"
     assert second.json()["address"] == "Seoul National University"
 
-def test_update_me_bad_authorization_header(
-    client: TestClient, access_token: str
+async def test_update_me_bad_authorization_header(
+    client: AsyncClient, access_token: str
 ):
-    response = client.patch(
+    response = await client.patch(
         "/api/users/me",
         headers={"Authorization": access_token},
         json={"nickname": "waffle"},
@@ -248,8 +248,8 @@ def test_update_me_bad_authorization_header(
     assert response.status_code == 400
     assert response.json()["error_code"] == "ERR_006"
 
-def test_update_me_invalid_token(client: TestClient):
-    response = client.patch(
+async def test_update_me_invalid_token(client: AsyncClient):
+    response = await client.patch(
         "/api/users/me",
         headers={"Authorization": "Bearer invalidtoken"},
         json={"nickname": "waffle"},
@@ -259,8 +259,8 @@ def test_update_me_invalid_token(client: TestClient):
     assert response.json()["error_code"] == "ERR_007"
 
 
-def test_get_my_orders(client: TestClient, access_token: str, user: User, monkeypatch):
-    def fake_orders(self, user_id: str):
+async def test_get_my_orders(client: AsyncClient, access_token: str, user: User, monkeypatch):
+    async def fake_orders(self, user_id: str):
         assert user_id == user.id
         return [
             SimpleNamespace(id="order-1", total_price=41000, status="ORDERED"),
@@ -268,7 +268,7 @@ def test_get_my_orders(client: TestClient, access_token: str, user: User, monkey
         ]
 
     monkeypatch.setattr(UserRepository, "get_orders_by_user_id", fake_orders)
-    response = client.get(
+    response = await client.get(
         "/api/users/me/orders",
         headers={"Authorization": f"Bearer {access_token}"},
     )
@@ -280,39 +280,42 @@ def test_get_my_orders(client: TestClient, access_token: str, user: User, monkey
     ]
 
 
-def test_get_my_orders_without_token(client: TestClient):
-    response = client.get("/api/users/me/orders")
+async def test_get_my_orders_without_token(client: AsyncClient):
+    response = await client.get("/api/users/me/orders")
     assert response.status_code == 401
     assert response.json()["error_code"] == "ERR_005"
 
 
-def test_get_my_orders_empty(client: TestClient, access_token: str, monkeypatch):
-    monkeypatch.setattr(UserRepository, "get_orders_by_user_id", lambda self, user_id: [])
-    response = client.get(
+async def test_get_my_orders_empty(client: AsyncClient, access_token: str, monkeypatch):
+    async def empty_orders(self, user_id):
+        return []
+
+    monkeypatch.setattr(UserRepository, "get_orders_by_user_id", empty_orders)
+    response = await client.get(
         "/api/users/me/orders",
         headers={"Authorization": f"Bearer {access_token}"},
     )
     assert response.status_code == 200
     assert response.json() == []
 
-def test_get_my_orders_bad_header(client: TestClient, access_token: str):
-    response = client.get(
+async def test_get_my_orders_bad_header(client: AsyncClient, access_token: str):
+    response = await client.get(
         "/api/users/me/orders", headers={"Authorization": access_token}
     )
     assert response.status_code == 400
     assert response.json()["error_code"] == "ERR_006"
 
 
-def test_get_my_orders_invalid_token(client: TestClient):
-    response = client.get(
+async def test_get_my_orders_invalid_token(client: AsyncClient):
+    response = await client.get(
         "/api/users/me/orders", headers={"Authorization": "Bearer invalidtoken"}
     )
     assert response.status_code == 401
     assert response.json()["error_code"] == "ERR_007"
 
-def test_get_my_orders_from_database(
-    client: TestClient,
-    db_session: Session,
+async def test_get_my_orders_from_database(
+    client: AsyncClient,
+    db_session: AsyncSession,
     user: User,
     access_token: str,
 ):
@@ -322,9 +325,9 @@ def test_get_my_orders_from_database(
         total_price=41000,
     )
     db_session.add(order)
-    db_session.commit()
+    await db_session.commit()
 
-    response = client.get(
+    response = await client.get(
         "/api/users/me/orders",
         headers={"Authorization": f"Bearer {access_token}"},
     )
