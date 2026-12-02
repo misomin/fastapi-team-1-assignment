@@ -11,10 +11,10 @@ user_router = APIRouter()
 
 
 @user_router.post("/", status_code=status.HTTP_201_CREATED)
-def signup(
+async def signup(
     signup_request: UserSignupRequest, user_service: Annotated[UserService, Depends()]
 ) -> UserResponse:
-    user = user_service.create_user(
+    user = await user_service.create_user(
         signup_request.email, signup_request.password,
     )
     return UserResponse(
@@ -26,13 +26,13 @@ def signup(
     )
 
 @user_router.get("/me")
-def get_me(
+async def get_me(
     user: Annotated[User, Depends(login_with_header)],
     ) -> UserResponse:
     return UserResponse.model_validate(user)
 
 @user_router.patch("/me")
-def update_me(
+async def update_me(
     update_request: UserUpdateRequest,
     user: Annotated[User, Depends(login_with_header)],
     user_service: Annotated[UserService, Depends()],
@@ -42,12 +42,12 @@ def update_me(
     if not updates:
         raise MissingRequiredFieldException()
 
-    updated_user = user_service.update_user(user, updates)
+    updated_user = await user_service.update_user(user, updates)
     return UserResponse.model_validate(updated_user)
 
 
 @user_router.get("/me/orders")
-def get_my_orders(
+async def get_my_orders(
     user: Annotated[User, Depends(login_with_header)],
     user_service: Annotated[UserService, Depends()],
 ) -> list[UserOrderResponse]:
@@ -57,5 +57,5 @@ def get_my_orders(
             total_price=order.total_price,
             status=order.status,
         )
-        for order in user_service.get_user_orders(user.id)
+        for order in await user_service.get_user_orders(user.id)
     ]

@@ -47,7 +47,7 @@ def get_token_from_authorization_header(authorization: str) -> str:
 	token = authorization_parts[1]
 	return token
 
-def login_with_header(
+async def login_with_header(
         user_service: Annotated[UserService, Depends()],
         authorization: Annotated[str | None, Header()] = None
 ):
@@ -61,7 +61,7 @@ def login_with_header(
 	if user_id is None:
 		raise InvalidTokenException()
 	
-	user = user_service.get_user_by_id(user_id)
+	user = await user_service.get_user_by_id(user_id)
 	if user is None:
 		raise InvalidAccountException()
 	return user
