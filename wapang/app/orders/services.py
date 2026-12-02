@@ -27,14 +27,14 @@ class OrderService:
     ) -> None:
         self.order_repository = order_repository
 
-    def create_order(
+    async def create_order(
         self,
         user_id: str,
         request: OrderCreateRequest,
     ) -> OrderResponse:
         # 주문할 상품들을 조회한다.
         item_ids = [entry.item_id for entry in request.items]
-        items = self.order_repository.get_items_for_update(item_ids)
+        items = await self.order_repository.get_items_for_update(item_ids)
         items_by_id = {item.id: item for item in items}
 
         # 모든 상품이 존재하는지 확인한다.
@@ -49,7 +49,7 @@ class OrderService:
 
         # 상품들이 속한 상점의 정보를 조회한다.
         store_ids = sorted({item.store_id for item in items})
-        stores = self.order_repository.get_stores_by_ids(store_ids)
+        stores = await self.order_repository.get_stores_by_ids(store_ids)
         stores_by_id = {store.id: store for store in stores}
 
         order = Order(
@@ -87,15 +87,15 @@ class OrderService:
             order.total_price += item.price * entry.quantity
             self.order_repository.decrease_stock(item, entry.quantity)
 
-        self.order_repository.save_order(order)
+        await self.order_repository.save_order(order)
         return self._to_response(order)
 
-    def get_order(
+    async def get_order(
         self,
         user_id: str,
         order_id: str,
     ) -> OrderResponse:
-        order = self.order_repository.get_order_by_id(order_id)
+        order = await self.order_repository.get_order_by_id(order_id)
 
         if order is None:
             raise OrderNotFoundException()
@@ -105,13 +105,13 @@ class OrderService:
 
         return self._to_response(order)
 
-    def update_order_status(
+    async def update_order_status(
         self,
         user_id: str,
         order_id: str,
         request: OrderStatusUpdateRequest,
     ) -> None:
-        order = self.order_repository.get_order_for_update(order_id)
+        order = await self.order_repository.get_order_for_update(order_id)
 
         if order is None:
             raise OrderNotFoundException()
@@ -123,7 +123,7 @@ class OrderService:
             raise InvalidOrderStatusException()
 
         order.status = OrderStatus(request.status)
-        self.order_repository.save_order(order)
+        await self.order_repository.save_order(order)
 
     @staticmethod
     def _to_response(order: Order) -> OrderResponse:
@@ -154,8 +154,7 @@ class OrderService:
                     store_name=group.store_name,
                     delivery_fee=group.delivery_fee,
                     store_total_price=(
-                        sum(item.subtotal for item in items)
-                        + group.delivery_fee
+                        sum(item.subtotal for item in items) + group.delivery_fee
                     ),
                     items=items,
                 )

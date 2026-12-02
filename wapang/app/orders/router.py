@@ -20,12 +20,12 @@ order_router = APIRouter()
     status_code=status.HTTP_201_CREATED,
     response_model=OrderResponse,
 )
-def create_order(
+async def create_order(
     request: OrderCreateRequest,
     user: Annotated[User, Depends(login_with_header)],
     order_service: Annotated[OrderService, Depends()],
 ) -> OrderResponse:
-    return order_service.create_order(
+    return await order_service.create_order(
         user_id=user.id,
         request=request,
     )
@@ -35,12 +35,12 @@ def create_order(
     "/{order_id}",
     response_model=OrderResponse,
 )
-def get_order(
+async def get_order(
     order_id: str,
     user: Annotated[User, Depends(login_with_header)],
     order_service: Annotated[OrderService, Depends()],
 ) -> OrderResponse:
-    return order_service.get_order(
+    return await order_service.get_order(
         user_id=user.id,
         order_id=order_id,
     )
@@ -51,13 +51,13 @@ def get_order(
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
 )
-def update_order_status(
+async def update_order_status(
     order_id: str,
     request: OrderStatusUpdateRequest,
     user: Annotated[User, Depends(login_with_header)],
     order_service: Annotated[OrderService, Depends()],
 ) -> Response:
-    order_service.update_order_status(
+    await order_service.update_order_status(
         user_id=user.id,
         order_id=order_id,
         request=request,
